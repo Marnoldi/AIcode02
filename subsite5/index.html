@@ -1,0 +1,1239 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>입자 충돌 및 쌍소멸(을 가장한 샌드백 공격) 시뮬레이터</title>
+<style>
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    font-family: 'Malgun Gothic', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background-color: #121212;
+    color: #ffffff;
+    overflow: hidden;
+  }
+
+  /* 공통 버튼 스타일 (#222272 통일) */
+  button {
+    background-color: #222272;
+    color: #ffffff;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 6px;
+    padding: 8px 14px;
+    font-size: 13px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: filter 0.15s, transform 0.1s;
+  }
+  button:hover {
+    filter: brightness(1.25);
+  }
+  button:active {
+    transform: scale(0.97);
+  }
+  button.active-mode {
+    outline: 2px solid #8ea8ff;
+    filter: brightness(1.3);
+  }
+
+  /* 화면 전환 컨테이너 */
+  .screen {
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  .hidden {
+    display: none !important;
+  }
+
+  /* ================= 1. 배치 화면 스타일 ================= */
+  #setup-screen {
+    background-color: #15151a;
+  }
+  .header-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 20px;
+    background-color: #1b1b22;
+    border-bottom: 1px solid #2c2c38;
+    flex-shrink: 0;
+  }
+  .header-bar h1 {
+    margin: 0;
+    font-size: 18px;
+    color: #f0f0f5;
+  }
+  .setup-body {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+  .setup-panel {
+    width: 400px;
+    max-width: 48vw;
+    background-color: #1c1c24;
+    border-right: 1px solid #2c2c38;
+    padding: 14px 16px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .section-card {
+    background-color: #24242f;
+    border: 1px solid #323242;
+    border-radius: 8px;
+    padding: 11px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .section-title {
+    font-size: 14px;
+    font-weight: bold;
+    color: #b8c4ff;
+    border-bottom: 1px solid #353546;
+    padding-bottom: 5px;
+    margin-bottom: 2px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12.5px;
+  }
+  .row label {
+    color: #d0d0dc;
+    white-space: nowrap;
+  }
+  .input-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1;
+    justify-content: flex-end;
+  }
+  input[type="text"], input[type="number"] {
+    padding: 5px 8px;
+    border: 1px solid #44445a;
+    border-radius: 4px;
+    background: #14141a;
+    color: #ffffff;
+    font-size: 12.5px;
+  }
+  input[type="text"] {
+    width: 155px;
+  }
+  input[type="number"] {
+    width: 65px;
+  }
+  input[type="color"] {
+    width: 30px;
+    height: 28px;
+    border: none;
+    padding: 0;
+    background: none;
+    cursor: pointer;
+  }
+  input[type="range"] {
+    width: 115px;
+    accent-color: #222272;
+    cursor: pointer;
+  }
+  input[type="range"]:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+  .checkbox-label {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: #b8c4ff;
+    cursor: pointer;
+  }
+  input[type="checkbox"] {
+    width: 15px;
+    height: 15px;
+    accent-color: #222272;
+    cursor: pointer;
+  }
+  .val-badge {
+    min-width: 34px;
+    text-align: right;
+    font-size: 12px;
+    color: #9aa8ff;
+    font-weight: bold;
+  }
+  .btn-row {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .btn-row button {
+    flex: 1;
+    padding: 7px 8px;
+    font-size: 12px;
+  }
+  .enemy-list {
+    max-height: 115px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 2px;
+  }
+  .enemy-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #1a1a22;
+    padding: 5px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+  }
+  .enemy-item button {
+    padding: 3px 8px;
+    font-size: 11px;
+  }
+
+  /* 배치 미리보기 영역 */
+  .preview-area {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background-color: #101015;
+    position: relative;
+    padding: 12px;
+  }
+  .preview-hint {
+    position: absolute;
+    top: 14px;
+    background: rgba(34, 34, 114, 0.45);
+    border: 1px solid rgba(142, 168, 255, 0.35);
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-size: 12.5px;
+    color: #e0e6ff;
+    pointer-events: none;
+    text-align: center;
+  }
+  #setupCanvas {
+    max-width: 100%;
+    max-height: calc(100vh - 110px);
+    aspect-ratio: 1 / 1;
+    background: #16161d;
+    border-radius: 14px;
+    box-shadow: 0 0 25px rgba(0, 0, 0, 0.75);
+    cursor: crosshair;
+    touch-action: none;
+  }
+
+  /* ================= 2. 실제 전투 화면 스타일 ================= */
+  #battle-screen {
+    background-color: #101015;
+    position: relative;
+  }
+  .battle-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 20px;
+    background-color: #181820;
+    border-bottom: 1px solid #2a2a36;
+    flex-shrink: 0;
+  }
+  .battle-info {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 13.5px;
+  }
+  .battle-main {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+    padding: 10px;
+  }
+  #battleCanvas {
+    max-width: 100%;
+    max-height: 100%;
+    aspect-ratio: 1 / 1;
+    background: #16161d;
+    border-radius: 14px;
+    box-shadow: 0 0 30px rgba(0, 0, 0, 0.8);
+    touch-action: none;
+  }
+  .battle-guide {
+    position: absolute;
+    bottom: 10px;
+    font-size: 12px;
+    color: #888899;
+    pointer-events: none;
+  }
+
+  /* 전투 승리·종료 오버레이 배너 */
+  #victory-banner {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(18, 18, 28, 0.94);
+    border: 2px solid #222272;
+    box-shadow: 0 0 35px rgba(34, 34, 114, 0.9);
+    border-radius: 14px;
+    padding: 26px 34px;
+    text-align: center;
+    z-index: 20;
+    min-width: 300px;
+    max-width: 90vw;
+    animation: popIn 0.25s ease-out;
+  }
+  @keyframes popIn {
+    from { transform: translate(-50%, -46%) scale(0.92); opacity: 0; }
+    to { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  }
+  #victory-title {
+    font-size: 20px;
+    font-weight: bold;
+    color: #ffffff;
+    margin-bottom: 8px;
+  }
+  #victory-sub {
+    font-size: 13px;
+    color: #b8c4ff;
+    margin-bottom: 18px;
+  }
+  .victory-actions {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+  }
+
+  /* 모바일 컨트롤러 (전투 화면 하단 오버레이) */
+  #mobile-controls {
+    position: absolute;
+    bottom: 18px;
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    padding: 0 24px;
+    pointer-events: none;
+  }
+  #joystick-zone {
+    width: 112px;
+    height: 112px;
+    background: rgba(34, 34, 114, 0.28);
+    border: 2px solid rgba(142, 168, 255, 0.35);
+    border-radius: 50%;
+    position: relative;
+    pointer-events: auto;
+    touch-action: none;
+  }
+  #joystick-knob {
+    width: 44px;
+    height: 44px;
+    background: #222272;
+    border: 2px solid rgba(255, 255, 255, 0.6);
+    border-radius: 50%;
+    position: absolute;
+    top: 32px;
+    left: 32px;
+    pointer-events: none;
+  }
+  #attack-btn {
+    width: 88px;
+    height: 88px;
+    border-radius: 50%;
+    background-color: #222272;
+    border: 2px solid rgba(255, 255, 255, 0.55);
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: bold;
+    box-shadow: 0 4px 16px rgba(34, 34, 114, 0.7);
+    pointer-events: auto;
+    touch-action: none;
+  }
+
+  /* 모바일 및 좁은 화면 대응 */
+  @media (max-width: 800px) {
+    .setup-body {
+      flex-direction: column;
+    }
+    .setup-panel {
+      width: 100%;
+      max-width: 100%;
+      height: 54vh;
+      border-right: none;
+      border-bottom: 1px solid #2c2c38;
+    }
+    .preview-area {
+      height: 46vh;
+    }
+    #setupCanvas {
+      max-height: calc(46vh - 45px);
+    }
+  }
+</style>
+</head>
+<body>
+
+  <!-- ================= 1. 배치 설정 화면 ================= -->
+  <div id="setup-screen" class="screen">
+    <div class="header-bar">
+      <h1>입자 전투 시뮬레이터 - 배치 설정</h1>
+      <button onclick="startBattle()">전투 시작 ▶</button>
+    </div>
+
+    <div class="setup-body">
+      <!-- 좌측 설정 패널 -->
+      <div class="setup-panel">
+
+        <!-- 원형 공간 및 종료 메시지 설정 -->
+        <div class="section-card">
+          <div class="section-title">원형 공간 및 종료 설정</div>
+          <div class="row">
+            <label>공간 이름 / 색상</label>
+            <div class="input-group">
+              <input type="text" id="arenaName" value="입자 내부" oninput="drawSetup()">
+              <input type="color" id="arenaColor" value="#2b2d42" oninput="drawSetup()">
+            </div>
+          </div>
+          <div class="row">
+            <label>공간 지름</label>
+            <div class="input-group">
+              <input type="range" id="arenaDiameter" min="220" max="460" value="420" oninput="updateArenaSize()">
+              <span class="val-badge" id="arenaDiaVal">420</span>
+            </div>
+          </div>
+          <div class="row">
+            <label>종료 안내 문구</label>
+            <div class="input-group">
+              <input type="text" id="victoryMsgInput" value="입자가 쌍소멸했습니다">
+            </div>
+          </div>
+        </div>
+
+        <!-- 플레이어 설정 -->
+        <div class="section-card">
+          <div class="section-title">플레이어 입자 설정</div>
+          <div class="row">
+            <label>이름 / 색상</label>
+            <div class="input-group">
+              <input type="text" id="playerName" value="M.arnoldi 입자" oninput="drawSetup()">
+              <input type="color" id="playerColor" value="#222272" oninput="drawSetup()">
+            </div>
+          </div>
+          <div class="row">
+            <label>플레이어 크기(지름)</label>
+            <div class="input-group">
+              <input type="range" id="playerDiameter" min="16" max="64" value="36" oninput="updatePlayerSize()">
+              <span class="val-badge" id="playerDiaVal">36</span>
+            </div>
+          </div>
+          <div class="row">
+            <label>이동 속도 (1~7)</label>
+            <div class="input-group">
+              <input type="range" id="playerSpeed" min="1" max="7" step="0.5" value="3.5" oninput="updatePlayerSpeed()">
+              <span class="val-badge" id="playerSpeedVal">3.5</span>
+            </div>
+          </div>
+          <div class="row">
+            <label>돌진 이름 / 이펙트</label>
+            <div class="input-group">
+              <input type="text" id="dashName" value="통과">
+              <input type="color" id="dashColor" value="#ffd166">
+            </div>
+          </div>
+        </div>
+
+        <!-- 적 생성 및 배치 설정 -->
+        <div class="section-card">
+          <div class="section-title">적 입자 설정 및 배치</div>
+          <div class="row">
+            <label>적 이름 / 색상</label>
+            <div class="input-group">
+              <input type="text" id="enemyName" value="E.nanaknihali 입자">
+              <input type="color" id="enemyColor" value="#833548">
+            </div>
+          </div>
+          <div class="row">
+            <label>피격 시 대사</label>
+            <div class="input-group">
+              <input type="text" id="enemyHitQuote" value="췛췛">
+            </div>
+          </div>
+          <div class="row">
+            <label>소멸 시 대사</label>
+            <div class="input-group">
+              <input type="text" id="enemyDeathQuote" value="췛....">
+            </div>
+          </div>
+          <div class="row">
+            <label>적 크기(지름)</label>
+            <div class="input-group">
+              <input type="range" id="enemyDiameter" min="16" max="72" value="36" oninput="document.getElementById('enemyDiaVal').textContent=this.value">
+              <span class="val-badge" id="enemyDiaVal">36</span>
+            </div>
+          </div>
+          <div class="row">
+            <label>적 HP (1~50)</label>
+            <div class="input-group">
+              <input type="number" id="enemyHp" min="1" max="50" value="5">
+            </div>
+          </div>
+          <div class="row">
+            <label>회피 알고리즘</label>
+            <div class="input-group">
+              <label class="checkbox-label">
+                <input type="checkbox" id="enemyEvasionEnabled" checked onchange="toggleEvasionSlider()">
+                활성화
+              </label>
+              <input type="range" id="enemyEvasion" min="1" max="4" step="1" value="2" oninput="document.getElementById('enemyEvasionVal').textContent=this.value">
+              <span class="val-badge" id="enemyEvasionVal">2</span>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button id="modeEnemyBtn" class="active-mode" onclick="setPlacementMode('enemy')">클릭 위치에 적 배치</button>
+            <button id="modePlayerBtn" onclick="setPlacementMode('player')">플레이어 위치 지정</button>
+          </div>
+          <div class="btn-row">
+            <button onclick="spawnRandomEnemy()">+ 적 랜덤 배치</button>
+            <button onclick="clearEnemies()">적 전체 삭제</button>
+          </div>
+          <div class="enemy-list" id="enemyList"></div>
+        </div>
+
+      </div>
+
+      <!-- 우측 실시간 원형 공간 배치 캔버스 -->
+      <div class="preview-area">
+        <div class="preview-hint" id="placementHint">원형 공간 내부를 클릭/터치하면 해당 위치에 적이 배치됩니다</div>
+        <canvas id="setupCanvas" width="520" height="520"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 2. 실제 전투 화면 ================= -->
+  <div id="battle-screen" class="screen hidden">
+    <div class="battle-header">
+      <div class="battle-info">
+        <strong id="battleArenaTitle">입자 내부</strong>
+        <span id="enemyCountDisplay" style="color:#b8c4ff;">남은 적: 0</span>
+      </div>
+      <button onclick="openSetupScreen()">⚙ 재배치</button>
+    </div>
+
+    <div class="battle-main">
+      <canvas id="battleCanvas" width="520" height="520"></canvas>
+
+      <!-- 전투 승리·종료 안내 배너 -->
+      <div id="victory-banner" class="hidden">
+        <div id="victory-title">입자가 쌍소멸했습니다</div>
+        <div id="victory-sub">모든 적 입자가 소멸하여 전투가 종료되었습니다.</div>
+        <div class="victory-actions">
+          <button onclick="dismissVictoryBanner()">계속 둘러보기</button>
+          <button onclick="openSetupScreen()">재배치하기</button>
+        </div>
+      </div>
+
+      <div class="battle-guide">PC: WASD / 방향키 이동 · Space / C 돌진 공격 | 모바일: 조이스틱 & 버튼</div>
+
+      <!-- 모바일 조이스틱 및 공격 버튼 -->
+      <div id="mobile-controls">
+        <div id="joystick-zone">
+          <div id="joystick-knob"></div>
+        </div>
+        <button id="attack-btn">돌진 공격</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const setupCanvas = document.getElementById('setupCanvas');
+  const setupCtx = setupCanvas.getContext('2d');
+  const battleCanvas = document.getElementById('battleCanvas');
+  const battleCtx = battleCanvas.getContext('2d');
+
+  let isBattleMode = false;
+  let placementMode = 'enemy'; // 'enemy' 또는 'player'
+  let victoryShown = false;
+
+  // 원형 공간 상태
+  const arena = {
+    x: 260,
+    y: 260,
+    radius: 210 // 기본 지름 420
+  };
+
+  // 플레이어 상태
+  const player = {
+    x: 260,
+    y: 330,
+    radius: 18, // 기본 지름 36
+    speed: 3.5,
+    dirX: 0,
+    dirY: -1,
+    isDashing: false,
+    dashTimer: 0,
+    dashCooldown: 0,
+    dashSpeed: 14
+  };
+
+  let enemies = [];
+  let dashTrails = [];
+  let floatingTexts = [];
+  let particles = [];
+
+  // 회피 체크박스 토글
+  function toggleEvasionSlider() {
+    const enabled = document.getElementById('enemyEvasionEnabled').checked;
+    const slider = document.getElementById('enemyEvasion');
+    const badge = document.getElementById('enemyEvasionVal');
+    slider.disabled = !enabled;
+    badge.textContent = enabled ? slider.value : 'OFF';
+  }
+
+  // 배치 모드 전환
+  function setPlacementMode(mode) {
+    placementMode = mode;
+    document.getElementById('modeEnemyBtn').classList.toggle('active-mode', mode === 'enemy');
+    document.getElementById('modePlayerBtn').classList.toggle('active-mode', mode === 'player');
+    document.getElementById('placementHint').textContent = mode === 'enemy'
+      ? '원형 공간 내부를 클릭/터치하면 해당 위치에 적이 배치됩니다'
+      : '원형 공간 내부를 클릭/터치하면 플레이어 시작 위치가 이동합니다';
+  }
+
+  // 공간 지름 업데이트
+  function updateArenaSize() {
+    const dia = parseInt(document.getElementById('arenaDiameter').value, 10);
+    document.getElementById('arenaDiaVal').textContent = dia;
+    arena.radius = dia / 2;
+    constrainToArena(player);
+    enemies.forEach(e => constrainToArena(e));
+    drawSetup();
+  }
+
+  // 플레이어 지름 업데이트
+  function updatePlayerSize() {
+    const dia = parseInt(document.getElementById('playerDiameter').value, 10);
+    document.getElementById('playerDiaVal').textContent = dia;
+    player.radius = dia / 2;
+    constrainToArena(player);
+    drawSetup();
+  }
+
+  // 플레이어 속도 업데이트
+  function updatePlayerSpeed() {
+    const spd = parseFloat(document.getElementById('playerSpeed').value);
+    document.getElementById('playerSpeedVal').textContent = spd;
+    player.speed = spd;
+  }
+
+  // 원형 공간 경계 제한
+  function constrainToArena(entity) {
+    const dx = entity.x - arena.x;
+    const dy = entity.y - arena.y;
+    const dist = Math.hypot(dx, dy);
+    const maxAllowed = Math.max(0, arena.radius - entity.radius);
+
+    if (dist > maxAllowed && dist > 0) {
+      entity.x = arena.x + (dx / dist) * maxAllowed;
+      entity.y = arena.y + (dy / dist) * maxAllowed;
+    }
+  }
+
+  // HP 및 대사 입력값 보정
+  function getValidatedHp() {
+    const hpInput = document.getElementById('enemyHp');
+    let hp = parseInt(hpInput.value, 10);
+    if (isNaN(hp) || hp < 1) hp = 1;
+    if (hp > 50) hp = 50;
+    hpInput.value = hp;
+    return hp;
+  }
+
+  function getHitQuote() {
+    const val = document.getElementById('enemyHitQuote').value.trim();
+    return val !== '' ? val : '췛췛';
+  }
+
+  function getDeathQuote() {
+    const val = document.getElementById('enemyDeathQuote').value.trim();
+    return val !== '' ? val : '췛....';
+  }
+
+  function getEvasionConfig() {
+    const enabled = document.getElementById('enemyEvasionEnabled').checked;
+    const level = parseInt(document.getElementById('enemyEvasion').value, 10) || 2;
+    return { enabled, level };
+  }
+
+  // 적 생성 (회피 알고리즘 전용 이동)
+  function createEnemyAt(x, y) {
+    const name = document.getElementById('enemyName').value.trim() || 'E.nanaknihali 입자';
+    const color = document.getElementById('enemyColor').value;
+    const hitQuote = getHitQuote();
+    const deathQuote = getDeathQuote();
+    const dia = parseInt(document.getElementById('enemyDiameter').value, 10) || 36;
+    const radius = dia / 2;
+    const hp = getValidatedHp();
+    const evasionCfg = getEvasionConfig();
+
+    const enemy = {
+      x,
+      y,
+      radius,
+      name,
+      color,
+      hitQuote,
+      deathQuote,
+      hp,
+      maxHp: hp,
+      evasionEnabled: evasionCfg.enabled,
+      evasion: evasionCfg.level,
+      evadeCooldown: 0,
+      evadeTimer: 0,
+      evadeVx: 0,
+      evadeVy: 0,
+      hitFlash: 0
+    };
+    constrainToArena(enemy);
+    enemies.push(enemy);
+    refreshEnemyList();
+    drawSetup();
+  }
+
+  function spawnRandomEnemy() {
+    const dia = parseInt(document.getElementById('enemyDiameter').value, 10) || 36;
+    const radius = dia / 2;
+    const angle = Math.random() * Math.PI * 2;
+    const maxR = Math.max(0, arena.radius - radius - 8);
+    const r = Math.sqrt(Math.random()) * maxR;
+    createEnemyAt(arena.x + Math.cos(angle) * r, arena.y + Math.sin(angle) * r);
+  }
+
+  function removeEnemy(index) {
+    enemies.splice(index, 1);
+    refreshEnemyList();
+    drawSetup();
+  }
+
+  function clearEnemies() {
+    enemies = [];
+    refreshEnemyList();
+    drawSetup();
+  }
+
+  // 배치 화면 적 목록 UI 갱신
+  function refreshEnemyList() {
+    const listEl = document.getElementById('enemyList');
+    listEl.innerHTML = '';
+    enemies.forEach((e, idx) => {
+      const item = document.createElement('div');
+      item.className = 'enemy-item';
+      const evasionTag = e.evasionEnabled ? `회피:${e.evasion}` : '회피:OFF';
+      item.innerHTML = `
+        <span><strong style="color:${e.color}">●</strong> ${e.name} (HP:${e.hp}, ${evasionTag})</span>
+        <button onclick="removeEnemy(${idx})">삭제</button>
+      `;
+      listEl.appendChild(item);
+    });
+  }
+
+  // 초기 시작 시 적 1개만 중앙 상단에 배치
+  createEnemyAt(arena.x, arena.y - 60);
+
+  // 배치 캔버스 클릭/터치 이벤트
+  function handleSetupPointer(clientX, clientY) {
+    const rect = setupCanvas.getBoundingClientRect();
+    const scaleX = setupCanvas.width / rect.width;
+    const scaleY = setupCanvas.height / rect.height;
+    const x = (clientX - rect.left) * scaleX;
+    const y = (clientY - rect.top) * scaleY;
+
+    const dist = Math.hypot(x - arena.x, y - arena.y);
+    if (dist <= arena.radius) {
+      if (placementMode === 'enemy') {
+        createEnemyAt(x, y);
+      } else {
+        player.x = x;
+        player.y = y;
+        constrainToArena(player);
+        drawSetup();
+      }
+    }
+  }
+
+  setupCanvas.addEventListener('mousedown', (e) => {
+    handleSetupPointer(e.clientX, e.clientY);
+  });
+  setupCanvas.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    if (e.touches.length > 0) {
+      handleSetupPointer(e.touches[0].clientX, e.touches[0].clientY);
+    }
+  }, { passive: false });
+
+  // 배치 화면 캔버스 그리기
+  function drawSetup() {
+    renderScene(setupCtx, setupCanvas);
+  }
+
+  // 화면 전환: 전투 시작
+  function startBattle() {
+    isBattleMode = true;
+    victoryShown = false;
+    dashTrails = [];
+    floatingTexts = [];
+    particles = [];
+    player.isDashing = false;
+    player.dashTimer = 0;
+    player.dashCooldown = 0;
+
+    document.getElementById('victory-banner').classList.add('hidden');
+    document.getElementById('setup-screen').classList.add('hidden');
+    document.getElementById('battle-screen').classList.remove('hidden');
+    document.getElementById('battleArenaTitle').textContent = document.getElementById('arenaName').value || '입자 내부';
+    updateEnemyCountUI();
+  }
+
+  // 화면 전환: 재배치 (현재 상황 유지한 채 재설정)
+  function openSetupScreen() {
+    isBattleMode = false;
+    player.isDashing = false;
+    dashTrails = [];
+    floatingTexts = [];
+    particles = [];
+
+    document.getElementById('victory-banner').classList.add('hidden');
+    document.getElementById('battle-screen').classList.add('hidden');
+    document.getElementById('setup-screen').classList.remove('hidden');
+    refreshEnemyList();
+    drawSetup();
+  }
+
+  function updateEnemyCountUI() {
+    document.getElementById('enemyCountDisplay').textContent = `남은 적: ${enemies.length}`;
+  }
+
+  // 전투 승리·종료 배너 표시 및 닫기
+  function showVictoryBanner() {
+    if (victoryShown) return;
+    victoryShown = true;
+    const customMsg = document.getElementById('victoryMsgInput').value.trim() || '입자가 쌍소멸했습니다';
+    document.getElementById('victory-title').textContent = customMsg;
+    document.getElementById('victory-banner').classList.remove('hidden');
+  }
+
+  function dismissVictoryBanner() {
+    document.getElementById('victory-banner').classList.add('hidden');
+  }
+
+  // ================= 키보드 & 모바일 입력 =================
+  const keys = {};
+  window.addEventListener('keydown', (e) => {
+    keys[e.code] = true;
+    if (isBattleMode && (e.code === 'Space' || e.code === 'KeyC') && document.activeElement.tagName !== 'INPUT') {
+      e.preventDefault();
+      triggerDash();
+    }
+  });
+  window.addEventListener('keyup', (e) => {
+    keys[e.code] = false;
+  });
+
+  const joyZone = document.getElementById('joystick-zone');
+  const joyKnob = document.getElementById('joystick-knob');
+  let joyActive = false;
+  let joyVec = { x: 0, y: 0 };
+
+  function handleJoystick(e) {
+    if (!joyActive) return;
+    e.preventDefault();
+    const touch = e.touches ? e.touches[0] : e;
+    const rect = joyZone.getBoundingClientRect();
+    const centerX = rect.left + rect.width / 2;
+    const centerY = rect.top + rect.height / 2;
+    const maxDist = rect.width / 2 - 22;
+
+    let dx = touch.clientX - centerX;
+    let dy = touch.clientY - centerY;
+    const dist = Math.hypot(dx, dy);
+
+    if (dist > maxDist) {
+      dx = (dx / dist) * maxDist;
+      dy = (dy / dist) * maxDist;
+    }
+
+    joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+    joyVec.x = dx / maxDist;
+    joyVec.y = dy / maxDist;
+  }
+
+  joyZone.addEventListener('touchstart', (e) => { joyActive = true; handleJoystick(e); });
+  window.addEventListener('touchmove', handleJoystick, { passive: false });
+  window.addEventListener('touchend', () => {
+    joyActive = false;
+    joyVec = { x: 0, y: 0 };
+    joyKnob.style.transform = `translate(0px, 0px)`;
+  });
+
+  const attackBtn = document.getElementById('attack-btn');
+  attackBtn.addEventListener('touchstart', (e) => { e.preventDefault(); triggerDash(); });
+  attackBtn.addEventListener('mousedown', (e) => { e.preventDefault(); triggerDash(); });
+
+  // 돌진 공격 발동
+  function triggerDash() {
+    if (!isBattleMode || player.isDashing || player.dashCooldown > 0) return;
+
+    player.isDashing = true;
+    player.dashTimer = 10;
+    player.dashCooldown = 24;
+
+    const dashName = document.getElementById('dashName').value;
+    const dashColor = document.getElementById('dashColor').value;
+
+    if (dashName.trim() !== '') {
+      floatingTexts.push({
+        x: player.x,
+        y: player.y - player.radius - 14,
+        text: dashName,
+        color: dashColor,
+        alpha: 1.0
+      });
+    }
+  }
+
+  // 적 사망 시 파편 생성
+  function createDeathParticles(x, y, color) {
+    for (let i = 0; i < 16; i++) {
+      const angle = (Math.PI * 2 * i) / 16 + Math.random() * 0.3;
+      const spd = 2 + Math.random() * 4;
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * spd,
+        vy: Math.sin(angle) * spd,
+        radius: 3 + Math.random() * 3,
+        color,
+        alpha: 1.0
+      });
+    }
+  }
+
+  // 적 회피 기동 전용 이동 업데이트 (일반 이동 배제)
+  function updateEnemyMovement(enemy) {
+    if (enemy.evadeCooldown > 0) enemy.evadeCooldown--;
+
+    // 회피 알고리즘이 꺼져 있으면 정지 상태 유지
+    if (!enemy.evasionEnabled) return;
+
+    // 1. 이미 회피 기동 중이면 회피 관성 이동만 수행
+    if (enemy.evadeTimer > 0) {
+      enemy.x += enemy.evadeVx;
+      enemy.y += enemy.evadeVy;
+      enemy.evadeTimer--;
+      constrainToArena(enemy);
+      return;
+    }
+
+    // 2. 플레이어 근접/돌진 감지 시 회피 알고리즘 발동
+    if (enemy.evadeCooldown <= 0) {
+      const dx = enemy.x - player.x;
+      const dy = enemy.y - player.y;
+      const dist = Math.hypot(dx, dy);
+
+      // 회피 수치(1~4)에 따라 감지 범위, 반응 확률, 회피 속도 결정
+      const detectRange = player.radius + enemy.radius + (player.isDashing ? 85 + enemy.evasion * 16 : 32 + enemy.evasion * 10);
+      const triggerChance = player.isDashing ? (0.08 + enemy.evasion * 0.06) : (0.015 + enemy.evasion * 0.012);
+
+      if (dist < detectRange && Math.random() < triggerChance) {
+        const awayAngle = Math.atan2(dy, dx);
+        const sideSign = Math.random() < 0.5 ? 1 : -1;
+        // 플레이어 반대 또는 측면(약 65도)으로 급회피
+        const evadeAngle = awayAngle + sideSign * (Math.PI * 0.36);
+        const evadeSpeed = 4.2 + enemy.evasion * 1.4;
+
+        enemy.evadeVx = Math.cos(evadeAngle) * evadeSpeed;
+        enemy.evadeVy = Math.sin(evadeAngle) * evadeSpeed;
+        enemy.evadeTimer = 8 + enemy.evasion * 2;
+        enemy.evadeCooldown = Math.max(20, 62 - enemy.evasion * 10);
+
+        floatingTexts.push({
+          x: enemy.x,
+          y: enemy.y - enemy.radius - 16,
+          text: '회피!',
+          color: '#72efdd',
+          alpha: 1.0
+        });
+      }
+    }
+  }
+
+  // ================= 전투 프레임 업데이트 =================
+  function updateBattle() {
+    if (!isBattleMode) return;
+
+    let moveX = joyVec.x;
+    let moveY = joyVec.y;
+
+    if (keys['KeyW'] || keys['ArrowUp']) moveY -= 1;
+    if (keys['KeyS'] || keys['ArrowDown']) moveY += 1;
+    if (keys['KeyA'] || keys['ArrowLeft']) moveX -= 1;
+    if (keys['KeyD'] || keys['ArrowRight']) moveX += 1;
+
+    const len = Math.hypot(moveX, moveY);
+    if (len > 0) {
+      moveX /= len;
+      moveY /= len;
+      if (!player.isDashing) {
+        player.dirX = moveX;
+        player.dirY = moveY;
+      }
+    }
+
+    if (player.dashCooldown > 0) player.dashCooldown--;
+
+    if (player.isDashing) {
+      player.x += player.dirX * player.dashSpeed;
+      player.y += player.dirY * player.dashSpeed;
+      player.dashTimer--;
+
+      dashTrails.push({
+        x: player.x,
+        y: player.y,
+        radius: player.radius,
+        color: document.getElementById('dashColor').value,
+        alpha: 0.7
+      });
+
+      // 적 공격 판정 (1회 명중 시 -1 HP)
+      for (let i = enemies.length - 1; i >= 0; i--) {
+        const enemy = enemies[i];
+        const dist = Math.hypot(player.x - enemy.x, player.y - enemy.y);
+
+        if (dist < player.radius + enemy.radius + 4 && enemy.hitFlash <= 0) {
+          enemy.hp -= 1;
+          enemy.hitFlash = 14;
+
+          if (enemy.hp <= 0) {
+            createDeathParticles(enemy.x, enemy.y, enemy.color);
+            floatingTexts.push({
+              x: enemy.x,
+              y: enemy.y - enemy.radius - 10,
+              text: `${enemy.deathQuote}`,
+              color: '#ffccd5',
+              alpha: 1.0
+            });
+            enemies.splice(i, 1);
+            updateEnemyCountUI();
+
+            // 모든 적 소멸 시 승리·종료 안내 메시지 출력
+            if (enemies.length === 0) {
+              showVictoryBanner();
+            }
+          } else {
+            floatingTexts.push({
+              x: enemy.x,
+              y: enemy.y - enemy.radius - 10,
+              text: `${enemy.hitQuote} (-1)`,
+              color: '#ff9ebb',
+              alpha: 1.0
+            });
+          }
+        }
+      }
+
+      if (player.dashTimer <= 0) {
+        player.isDashing = false;
+      }
+    } else {
+      player.x += moveX * player.speed;
+      player.y += moveY * player.speed;
+    }
+
+    constrainToArena(player);
+
+    // 적 회피 이동 업데이트
+    enemies.forEach(e => {
+      updateEnemyMovement(e);
+      if (e.hitFlash > 0) e.hitFlash--;
+    });
+
+    // 이펙트 및 파편 업데이트
+    dashTrails.forEach(t => t.alpha -= 0.06);
+    dashTrails = dashTrails.filter(t => t.alpha > 0);
+
+    floatingTexts.forEach(ft => {
+      ft.y -= 0.85;
+      ft.alpha -= 0.022;
+    });
+    floatingTexts = floatingTexts.filter(ft => ft.alpha > 0);
+
+    particles.forEach(p => {
+      p.x += p.vx;
+      p.y += p.vy;
+      p.alpha -= 0.03;
+    });
+    particles = particles.filter(p => p.alpha > 0);
+  }
+
+  // ================= 공통 캔버스 렌더링 =================
+  function renderScene(ctx, targetCanvas) {
+    ctx.clearRect(0, 0, targetCanvas.width, targetCanvas.height);
+
+    const arenaName = document.getElementById('arenaName').value;
+    const arenaColor = document.getElementById('arenaColor').value;
+    const playerName = document.getElementById('playerName').value;
+    const playerColor = document.getElementById('playerColor').value;
+
+    // 1. 원형 공간 그리기
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(arena.x, arena.y, arena.radius, 0, Math.PI * 2);
+    ctx.fillStyle = arenaColor;
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+    ctx.stroke();
+
+    // 공간 이름 워터마크
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.font = 'bold 26px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(arenaName, arena.x, arena.y);
+    ctx.restore();
+
+    // 2. 돌진 잔상 이펙트
+    dashTrails.forEach(t => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, t.radius, 0, Math.PI * 2);
+      ctx.fillStyle = t.color;
+      ctx.globalAlpha = t.alpha;
+      ctx.fill();
+      ctx.restore();
+    });
+
+    // 3. 소멸 파편 이펙트
+    particles.forEach(p => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+      ctx.fillStyle = p.color;
+      ctx.globalAlpha = p.alpha;
+      ctx.fill();
+      ctx.restore();
+    });
+
+    // 4. 적 그리기
+    enemies.forEach(enemy => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(enemy.x, enemy.y, enemy.radius, 0, Math.PI * 2);
+      ctx.fillStyle = enemy.hitFlash > 0 ? '#ffffff' : enemy.color;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#111111';
+      ctx.stroke();
+
+      // 적 HP 게이지 바
+      const barW = Math.max(30, enemy.radius * 1.8);
+      const barH = 5;
+      const barX = enemy.x - barW / 2;
+      const barY = enemy.y - enemy.radius - 13;
+
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.65)';
+      ctx.fillRect(barX, barY, barW, barH);
+
+      const hpRatio = Math.max(0, enemy.hp / enemy.maxHp);
+      ctx.fillStyle = hpRatio > 0.3 ? '#ff758f' : '#ff4d6d';
+      ctx.fillRect(barX, barY, barW * hpRatio, barH);
+
+      // 적 이름 + 현재 HP 수치
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 11.5px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(`${enemy.name} (${enemy.hp}/${enemy.maxHp})`, enemy.x, barY - 4);
+      ctx.restore();
+    });
+
+    // 5. 플레이어 그리기
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+    ctx.fillStyle = playerColor;
+    ctx.fill();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+
+    // 바라보는 방향 표시
+    ctx.beginPath();
+    ctx.arc(
+      player.x + player.dirX * (player.radius * 0.62),
+      player.y + player.dirY * (player.radius * 0.62),
+      Math.max(2.5, player.radius * 0.18), 0, Math.PI * 2
+    );
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+
+    // 플레이어 이름
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 12.5px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(playerName, player.x, player.y - player.radius - 8);
+    ctx.restore();
+
+    // 6. 스킬명 및 대사 텍스트
+    floatingTexts.forEach(ft => {
+      ctx.save();
+      ctx.globalAlpha = ft.alpha;
+      ctx.fillStyle = ft.color;
+      ctx.font = 'bold 14.5px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.shadowColor = 'black';
+      ctx.shadowBlur = 4;
+      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.restore();
+    });
+  }
+
+  // 메인 루프
+  function loop() {
+    if (isBattleMode) {
+      updateBattle();
+      renderScene(battleCtx, battleCanvas);
+    }
+    requestAnimationFrame(loop);
+  }
+
+  // 초기 배치 화면 렌더링 및 루프 시작
+  drawSetup();
+  loop();
+</script>
+</body>
+</html>
